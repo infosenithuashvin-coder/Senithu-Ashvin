@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hansana Tours And Travels PVT LTD - ERP & Tourism Management System</title>
+    <meta name="description" content="Hansana Tours And Travels PVT LTD: Tourism & Travel Management System with tour package bookings, chauffeur fleet tracking, tourist invoicing, expense management, and multi-currency accounting." />
+    <meta property="og:title" content="Hansana Tours And Travels PVT LTD - Tourism & Travel ERP" />
+    <meta property="og:description" content="Hansana Tours And Travels PVT LTD: Tourism & Travel Management System with tour package bookings, chauffeur fleet tracking, tourist invoicing, expense management, and multi-currency accounting." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#059669" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="HansanaTours" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <script>
+      // Early capture of PWA beforeinstallprompt event before React mounts
+      window.__pwaPrompt = null;
+      window.addEventListener('beforeinstallprompt', function(e) {
+        e.preventDefault();
+        window.__pwaPrompt = e;
+        window.dispatchEvent(new CustomEvent('pwa-prompt-available'));
+      });
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script>
+      // Gracefully prevent Vite HMR WebSocket connection failure noise in preview iframe
+      (function() {
+        if (typeof window === 'undefined') return;
+        const NativeWebSocket = window.WebSocket;
+        if (!NativeWebSocket) return;
+
+        function isViteHmr(url, protocols) {
+          if (protocols === 'vite-hmr' || protocols === 'vite-ping') return true;
+          if (typeof url === 'string' && (url.includes('vite') || url.includes('token='))) return true;
+          return false;
+        }
+
+        window.WebSocket = function(url, protocols) {
+          if (isViteHmr(url, protocols)) {
+            // Emulate an open HMR socket so Vite client does not reject with 'WebSocket closed without opened'
+            const target = new EventTarget();
+            const ws = {
+              CONNECTING: 0,
+              OPEN: 1,
+              CLOSING: 2,
+              CLOSED: 3,
+              readyState: 1, // OPEN
+              bufferedAmount: 0,
+              extensions: '',
+              protocol: typeof protocols === 'string' ? protocols : 'vite-hmr',
+              url: String(url),
+              binaryType: 'blob',
+              send: function() {},
+              close: function() {
+                this.readyState = 3;
+              },
+              addEventListener: target.addEventListener.bind(target),
+              removeEventListener: target.removeEventListener.bind(target),
+              dispatchEvent: target.dispatchEvent.bind(target)
+            };
+            setTimeout(function() {
+              try {
+                const openEv = new Event('open');
+                ws.dispatchEvent(openEv);
+                if (typeof ws.onopen === 'function') ws.onopen(openEv);
+              } catch (_) {}
+            }, 0);
+            return ws;
+          }
+          return new NativeWebSocket(url, protocols);
+        };
+        window.WebSocket.prototype = NativeWebSocket.prototype;
+        window.WebSocket.CONNECTING = NativeWebSocket.CONNECTING;
+        window.WebSocket.OPEN = NativeWebSocket.OPEN;
+        window.WebSocket.CLOSING = NativeWebSocket.CLOSING;
+        window.WebSocket.CLOSED = NativeWebSocket.CLOSED;
+
+        // Catch unhandled WebSocket rejections from dev clients
+        window.addEventListener('unhandledrejection', function(event) {
+          const reasonStr = String(event?.reason?.message || event?.reason || '');
+          if (reasonStr.includes('WebSocket') || reasonStr.includes('vite')) {
+            event.stopImmediatePropagation();
+            event.preventDefault();
+          }
+        }, true);
+
+        // Catch window errors relating to WebSocket / vite client
+        window.addEventListener('error', function(event) {
+          const msg = String(event?.message || '');
+          if (msg.includes('WebSocket') || msg.includes('vite')) {
+            event.stopImmediatePropagation();
+            event.preventDefault();
+            return true;
+          }
+        }, true);
+
+        // Suppress harmless Vite HMR connection logs in console
+        const origConsoleError = console.error;
+        console.error = function() {
+          const args = Array.prototype.slice.call(arguments);
+          const fullMsg = args.map(function(a) { return String(a?.message || a || ''); }).join(' ');
+          if (fullMsg.includes('WebSocket closed without opened') || (fullMsg.includes('[vite]') && fullMsg.includes('websocket'))) {
+            return;
+          }
+          origConsoleError.apply(console, args);
+        };
+      })();
+    </script>
+  </head>
+  <body class="bg-slate-50 text-slate-900 antialiased selection:bg-emerald-500 selection:text-white">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

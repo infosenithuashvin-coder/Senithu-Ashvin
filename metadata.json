@@ -1,0 +1,8 @@
+{
+  "name": "Remix Remix Remix Project Mark 95 PRO",
+  "description": "Project Mark 95 PRO",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

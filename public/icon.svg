@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="pwa-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#059669" />
+      <stop offset="100%" stop-color="#0f172a" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="128" fill="url(#pwa-grad)"/>
+  <circle cx="256" cy="256" r="180" fill="none" stroke="#34d399" stroke-width="16" stroke-dasharray="24 12" />
+  <path d="M180 180 L332 180 L332 230 L270 230 L270 260 L320 260 L320 310 L270 310 L270 360 L210 360 L210 230 L180 230 Z" fill="#ffffff" />
+  <circle cx="332" cy="332" r="28" fill="#10b981" />
+</svg>
