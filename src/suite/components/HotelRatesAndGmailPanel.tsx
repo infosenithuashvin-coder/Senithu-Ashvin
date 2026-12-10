@@ -78,12 +78,16 @@ export const HotelRatesAndGmailPanel: React.FC<HotelRatesAndGmailPanelProps> = (
 
   const [destination, setDestination] = useState(initialDestination);
   const [preferredHotel, setPreferredHotel] = useState(initialHotel);
-  const [checkIn, setCheckIn] = useState(
-    initialCheckIn || new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0]
-  );
-  const [checkOut, setCheckOut] = useState(
-    new Date(Date.now() + 16 * 86400000).toISOString().split('T')[0]
-  );
+  const addDaysIso = (isoDate: string, days: number) => {
+    const ms = Date.parse(isoDate);
+    if (!Number.isFinite(ms)) return new Date(Date.now() + days * 86400000).toISOString().split('T')[0];
+    return new Date(ms + days * 86400000).toISOString().split('T')[0];
+  };
+
+  const initialInVal =
+    initialCheckIn || new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0];
+  const [checkIn, setCheckIn] = useState(initialInVal);
+  const [checkOut, setCheckOut] = useState(() => addDaysIso(initialInVal, 2));
   const [guests, setGuests] = useState(activeItinerary?.pax || 2);
   const [tier, setTier] = useState('5-Star Luxury Boutique');
   const [currency, setCurrency] = useState(activeItinerary?.currency || 'USD');
@@ -134,10 +138,20 @@ export const HotelRatesAndGmailPanel: React.FC<HotelRatesAndGmailPanelProps> = (
   const [sendingEmail, setSendingEmail] = useState(false);
   const [sendSuccessMsg, setSendSuccessMsg] = useState<string | null>(null);
 
+  const handleCheckInChange = (nextIn: string) => {
+    setCheckIn(nextIn);
+    if (nextIn && (!checkOut || checkOut <= nextIn)) {
+      setCheckOut(addDaysIso(nextIn, 2));
+    }
+  };
+
   useEffect(() => {
     if (initialDestination) setDestination(initialDestination);
     if (initialHotel) setPreferredHotel(initialHotel);
-    if (initialCheckIn) setCheckIn(initialCheckIn);
+    if (initialCheckIn) {
+      setCheckIn(initialCheckIn);
+      setCheckOut((prev) => (!prev || prev <= initialCheckIn ? addDaysIso(initialCheckIn, 2) : prev));
+    }
     if (initialHotel || initialDestination) {
       setBookingQuery(
         initialHotel ? `${initialHotel} ${initialDestination || ''}`.trim() : initialDestination
@@ -852,7 +866,7 @@ export const HotelRatesAndGmailPanel: React.FC<HotelRatesAndGmailPanelProps> = (
             <input
               type="date"
               value={checkIn}
-              onChange={(e) => setCheckIn(e.target.value)}
+              onChange={(e) => handleCheckInChange(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs tabular-nums"
             />
           </div>
@@ -860,6 +874,7 @@ export const HotelRatesAndGmailPanel: React.FC<HotelRatesAndGmailPanelProps> = (
             <label className="block text-[11px] font-semibold mb-1">Check-out</label>
             <input
               type="date"
+              min={checkIn}
               value={checkOut}
               onChange={(e) => setCheckOut(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs tabular-nums"
@@ -1183,7 +1198,7 @@ export const HotelRatesAndGmailPanel: React.FC<HotelRatesAndGmailPanelProps> = (
             <input
               type="date"
               value={checkIn}
-              onChange={(e) => setCheckIn(e.target.value)}
+              onChange={(e) => handleCheckInChange(e.target.value)}
               className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs tabular-nums"
             />
           </div>
@@ -1191,6 +1206,7 @@ export const HotelRatesAndGmailPanel: React.FC<HotelRatesAndGmailPanelProps> = (
             <label className="block text-xs font-semibold mb-1">Check-out</label>
             <input
               type="date"
+              min={checkIn}
               value={checkOut}
               onChange={(e) => setCheckOut(e.target.value)}
               className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs tabular-nums"

@@ -163,8 +163,8 @@ const SuiteWorkspace: React.FC<{ onExitToErp: () => void }> = ({ onExitToErp }) 
         method: 'PUT',
         body: JSON.stringify(merged),
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        const data = await res.json();
         if (data.itinerary) {
           setItineraries((prev) => {
             const synced = prev.map((it) => (it.id === merged.id ? data.itinerary : it));
@@ -172,6 +172,8 @@ const SuiteWorkspace: React.FC<{ onExitToErp: () => void }> = ({ onExitToErp }) 
             return synced;
           });
         }
+      } else {
+        notify(data?.error || 'Failed to sync circuit changes to server.');
       }
     }
   };
@@ -268,17 +270,22 @@ const SuiteWorkspace: React.FC<{ onExitToErp: () => void }> = ({ onExitToErp }) 
       setSelectedId(data.itinerary.id);
       if (user) await cacheItinerariesOffline(user.id, next);
       notify('Created new blank circuit');
+    } else {
+      notify(data?.error || 'Failed to create new circuit.');
     }
   };
 
   const handleDeleteItinerary = async (id: string) => {
     const res = await suiteFetch(`/api/suite/itineraries/${id}`, { method: 'DELETE' });
+    const data = await res.json().catch(() => ({}));
     if (res.ok) {
       const remaining = itineraries.filter((it) => it.id !== id);
       setItineraries(remaining);
       if (selectedId === id) setSelectedId(remaining[0]?.id || null);
       if (user) await cacheItinerariesOffline(user.id, remaining);
       notify('Circuit deleted');
+    } else {
+      notify(data?.error || 'Failed to delete circuit.');
     }
   };
 

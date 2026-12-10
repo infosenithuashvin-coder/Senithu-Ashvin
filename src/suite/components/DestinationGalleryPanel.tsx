@@ -171,7 +171,12 @@ export const DestinationGalleryPanel: React.FC<DestinationGalleryPanelProps> = (
                         const res = await suiteFetch(`/api/suite/gallery/${photo.id}`, {
                           method: 'DELETE',
                         });
-                        if (res.ok) onPhotoDeleted(photo.id);
+                        if (res.ok) {
+                          onPhotoDeleted(photo.id);
+                        } else {
+                          const data = await res.json().catch(() => ({}));
+                          setError(data?.error || 'Failed to delete photo.');
+                        }
                       }}
                       aria-label="Delete custom photo"
                       className="absolute top-2.5 right-2.5 p-1.5 rounded-lg bg-slate-950/75 text-white hover:bg-rose-600 transition-colors cursor-pointer"

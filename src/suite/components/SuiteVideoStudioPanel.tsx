@@ -176,6 +176,9 @@ export const SuiteVideoStudioPanel: React.FC<SuiteVideoStudioPanelProps> = ({
     setRenderStatus('Preparing destination photos...');
     setRenderError(null);
 
+    let activeStream: MediaStream | null = null;
+    let activeRecorder: MediaRecorder | null = null;
+
     try {
       const width = aspectRatio === '16:9' ? 1280 : 720;
       const height = aspectRatio === '16:9' ? 720 : 1280;
@@ -197,31 +200,41 @@ export const SuiteVideoStudioPanel: React.FC<SuiteVideoStudioPanelProps> = ({
       const accentHex =
         theme === 'gold' ? '#f59e0b' : theme === 'cinema' ? '#38bdf8' : '#10b981';
 
-      // Choose best supported MediaRecorder mime type
+      // Prefer WebM VP9/VP8 codecs first for reliable Chromium MediaRecorder encoding, with MP4 fallback for Safari
       const candidates = [
-        { mime: 'video/mp4', ext: 'mp4' as const },
         { mime: 'video/webm;codecs=vp9', ext: 'webm' as const },
         { mime: 'video/webm;codecs=vp8', ext: 'webm' as const },
         { mime: 'video/webm', ext: 'webm' as const },
+        { mime: 'video/mp4', ext: 'mp4' as const },
       ];
-      const supported = candidates.find((c) => MediaRecorder.isTypeSupported(c.mime)) || {
+      const supported = candidates.find(
+        (c) => typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(c.mime)
+      ) || {
         mime: '',
         ext: 'webm' as const,
       };
 
       const stream = canvas.captureStream(30);
-      const recorder = supported.mime
-        ? new MediaRecorder(stream, { mimeType: supported.mime, videoBitsPerSecond: 3_500_000 })
-        : new MediaRecorder(stream);
+      activeStream = stream;
+      let recorder: MediaRecorder;
+      try {
+        recorder = supported.mime
+          ? new MediaRecorder(stream, { mimeType: supported.mime, videoBitsPerSecond: 3_500_000 })
+          : new MediaRecorder(stream);
+      } catch {
+        recorder = new MediaRecorder(stream);
+      }
+      activeRecorder = recorder;
 
       const chunks: BlobPart[] = [];
       recorder.ondataavailable = (e) => {
         if (e.data && e.data.size > 0) chunks.push(e.data);
       };
 
-      const recordingDone = new Promise<Blob>((resolve) => {
+      const recordingDone = new Promise<Blob>((resolve, reject) => {
+        recorder.onerror = () => reject(new Error('Video recording encountered an encoding error.'));
         recorder.onstop = () => {
-          resolve(new Blob(chunks, { type: supported.mime || 'video/webm' }));
+          resolve(new Blob(chunks, { type: recorder.mimeType || supported.mime || 'video/webm' }));
         };
       });
 
@@ -317,16 +330,21 @@ export const SuiteVideoStudioPanel: React.FC<SuiteVideoStudioPanelProps> = ({
 
           const padX = aspectRatio === '16:9' ? 68 : 42;
 
-          // Top bar pill
-          ctx.fillStyle = accentHex;
-          ctx.fillRect(padX, 46, 170, 34);
-          ctx.fillStyle = '#020617';
+          // Top bar pill (dynamically sized to text width so long destinations never overflow)
+          const badgeText = `DAY ${day.dayNumber} · ${day.destination.toUpperCase()}`;
           ctx.font = 'bold 16px sans-serif';
-          ctx.fillText(`DAY ${day.dayNumber} · ${day.destination.toUpperCase()}`, padX + 12, 69);
+          const badgeWidth = Math.min(width - padX * 2 - 140, Math.max(150, ctx.measureText(badgeText).width + 24));
+          ctx.fillStyle = accentHex;
+          ctx.fillRect(padX, 46, badgeWidth, 34);
+          ctx.fillStyle = '#020617';
+          ctx.fillText(badgeText, padX + 12, 69, badgeWidth - 24);
 
+          ctx.save();
           ctx.fillStyle = 'rgba(255,255,255,0.85)';
           ctx.font = '15px sans-serif';
-          ctx.fillText(activeItinerary.referenceCode, width - padX - 130, 68);
+          ctx.textAlign = 'right';
+          ctx.fillText(activeItinerary.referenceCode, width - padX, 68);
+          ctx.restore();
 
           // Bottom narrative panel
           const headlineY = height - (aspectRatio === '16:9' ? 175 : 250);
@@ -347,8 +365,9 @@ export const SuiteVideoStudioPanel: React.FC<SuiteVideoStudioPanelProps> = ({
             sceneMatch?.onScreenCaption ||
             `${day.morning.slice(0, 105)}${day.morning.length > 105 ? '...' : ''}`;
           const capLines = wrapCanvasText(ctx, captionText, width - padX * 2).slice(0, 2);
+          const captionBaseY = headlineY + Math.max(1, headLines.length) * 40 + 8;
           capLines.forEach((line, li) => {
-            ctx.fillText(line, padX, headlineY + 78 + li * 26);
+            ctx.fillText(line, padX, captionBaseY + li * 26);
           });
 
           ctx.fillStyle = accentHex;
@@ -399,11 +418,22 @@ export const SuiteVideoStudioPanel: React.FC<SuiteVideoStudioPanelProps> = ({
       const nextUrl = URL.createObjectURL(blob);
       videoUrlRef.current = nextUrl;
       setVideoUrl(nextUrl);
-      setVideoExt(supported.ext);
+      const actualExt = blob.type.includes('mp4') ? 'mp4' : supported.ext;
+      setVideoExt(actualExt);
       setRenderStatus('Video ready to play or upload into Google Vids!');
     } catch (err: any) {
       setRenderError(err?.message || 'Unable to render itinerary video.');
     } finally {
+      if (activeRecorder && activeRecorder.state !== 'inactive') {
+        try {
+          activeRecorder.stop();
+        } catch {
+          // Ignore stop cleanup error
+        }
+      }
+      if (activeStream) {
+        activeStream.getTracks().forEach((track) => track.stop());
+      }
       setRenderingVideo(false);
     }
   };

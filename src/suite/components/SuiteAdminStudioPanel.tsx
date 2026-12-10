@@ -99,7 +99,10 @@ function parseHotelRatesCsv(csvText: string): Array<Record<string, any>> {
     let inQuotes = false;
     for (let i = 0; i < line.length; i++) {
       const ch = line[i];
-      if (ch === '"') {
+      if (ch === '"' && inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else if (ch === '"') {
         inQuotes = !inQuotes;
       } else if (ch === ',' && !inQuotes) {
         result.push(current.trim());
@@ -240,15 +243,24 @@ export const SuiteAdminStudioPanel: React.FC<SuiteAdminStudioPanelProps> = ({
     e.target.value = '';
     if (files.length === 0) return;
 
+    const imageFiles = files.filter((f) => f.type.startsWith('image/'));
+    if (imageFiles.length === 0) {
+      setErrorMsg('Please select valid image files (JPG, PNG, or WebP).');
+      return;
+    }
+
     setUploadingPhotos(true);
     setErrorMsg(null);
     let uploadedCount = 0;
     try {
-      for (const file of files) {
+      for (const file of imageFiles) {
         const imageUrl = await compressImageFileToDataUrl(file);
+        if (!imageUrl.startsWith('data:image/')) {
+          throw new Error(`"${file.name}" is not a supported image format.`);
+        }
         const cleanFileTitle = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
         const title = photoTitlePrefix.trim()
-          ? files.length > 1
+          ? imageFiles.length > 1
             ? `${photoTitlePrefix.trim()} (${uploadedCount + 1})`
             : photoTitlePrefix.trim()
           : cleanFileTitle || `${photoDest} Scenic Highlight`;
@@ -285,6 +297,9 @@ export const SuiteAdminStudioPanel: React.FC<SuiteAdminStudioPanelProps> = ({
     if (res.ok) {
       onPhotoDeleted(photoId);
       showNotice('Picture removed from Destination Gallery.');
+    } else {
+      const data = await res.json().catch(() => ({}));
+      setErrorMsg(data?.error || 'Failed to remove picture.');
     }
   };
 
@@ -384,6 +399,9 @@ export const SuiteAdminStudioPanel: React.FC<SuiteAdminStudioPanelProps> = ({
     if (res.ok) {
       setHotelRates((prev) => prev.filter((r) => r.id !== id));
       showNotice('Hotel rate deleted.');
+    } else {
+      const data = await res.json().catch(() => ({}));
+      setErrorMsg(data?.error || 'Failed to delete hotel rate.');
     }
   };
 

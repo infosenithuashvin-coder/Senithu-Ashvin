@@ -103,7 +103,7 @@ async function generateContentWithRetry(
           ? params
           : {
               ...params,
-              model: 'gemini-3.1-flash-lite',
+              model: 'gemini-3.5-flash-lite',
               config: {
                 ...(params.config || {}),
                 thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
@@ -866,6 +866,109 @@ Return strictly valid JSON matching the schema with:
     return res.status(201).json({ itinerary });
   } catch (err: any) {
     const parsed = parseGeminiError(err);
+    if (parsed.isTransient || parsed.status === 503 || parsed.status === 504 || parsed.status === 429) {
+      const {
+        brief = '',
+        daysCount = 5,
+        pax = 2,
+        budgetTier = 'Luxury Boutique',
+        currency = 'USD',
+        startDate = new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0],
+        clientName = 'Valued Guest',
+      } = req.body || {};
+
+      const clampedDays = Math.min(14, Math.max(1, Number(daysCount) || 5));
+      const startMs = Date.parse(startDate) || Date.now();
+      const defaultHubs = [
+        { name: 'Sigiriya', code: 'SIG', lat: 7.957, lng: 80.7603, hotel: 'Water Garden Sigiriya' },
+        { name: 'Kandy', code: 'KDY', lat: 7.2906, lng: 80.6337, hotel: 'Kings Pavilion Kandy' },
+        { name: 'Ella', code: 'ELL', lat: 6.8667, lng: 81.0466, hotel: '98 Acres Resort & Spa' },
+        { name: 'Yala', code: 'YAL', lat: 6.3716, lng: 81.5168, hotel: 'Wild Coast Tented Lodge' },
+        { name: 'Galle', code: 'GAL', lat: 6.0535, lng: 80.221, hotel: 'Amangalla Galle Fort' },
+        { name: 'Mirissa', code: 'MIR', lat: 5.9483, lng: 80.4716, hotel: 'Cape Weligama' },
+      ];
+      const days = Array.from({ length: clampedDays }, (_, idx) => {
+        const hub = defaultHubs[idx % defaultHubs.length];
+        const photoMatch = matchPhotoForDestination(hub.name, idx);
+        return {
+          dayNumber: idx + 1,
+          date: new Date(startMs + idx * 86400000).toISOString().split('T')[0],
+          destination: hub.name,
+          title: `Day ${idx + 1}: ${hub.name} Private Discovery`,
+          morning: `Private chauffeur-guided morning exploration of ${hub.name} highlights tailored to your ${budgetTier} pace.`,
+          afternoon: `Curated cultural and scenic experiences around ${hub.name} with boutique dining recommendations.`,
+          evening: `Leisurely check-in and curated Sri Lankan dining experience at ${hub.hotel}.`,
+          accommodation: hub.hotel,
+          hotelEmail: '',
+          meals: 'Half Board (BB + Dinner)',
+          transport: 'Private Luxury Touring Van with Chauffeur-Guide',
+          estimatedCost: 420,
+          photoId: photoMatch.photoId,
+          photoTitle: photoMatch.photoTitle,
+        };
+      });
+
+      const endDate = days[days.length - 1]?.date || startDate;
+      const now = new Date().toISOString();
+      const newId = `itin_${crypto.randomUUID().slice(0, 8)}`;
+      const itinerary = {
+        id: newId,
+        title: `${clampedDays}-Day Sri Lanka Bespoke Circuit`,
+        referenceCode: `HT-AI-${Math.floor(1000 + Math.random() * 9000)}`,
+        clientName,
+        clientEmail: '',
+        pax: Math.max(1, Number(pax) || 2),
+        startDate,
+        endDate,
+        currency: String(currency).toUpperCase(),
+        taxRate: 15,
+        status: 'draft',
+        overview: String(brief).trim() || 'Private luxury chauffeur-guided circuit across Sri Lanka.',
+        vehicleType: 'Private Luxury Touring Van with Chauffeur-Guide',
+        guideName: 'SLTDA Licensed National Chauffeur-Guide',
+        inclusions: ['Private A/C touring vehicle with chauffeur-guide', 'Boutique accommodations on Half Board', 'All highway tolls and parking'],
+        exclusions: ['International airfares', 'Personal expenses & gratuities'],
+        routeStops: defaultHubs.slice(0, Math.min(clampedDays, defaultHubs.length)).map((h, idx) => ({
+          code: h.code,
+          name: h.name,
+          lat: h.lat,
+          lng: h.lng,
+          day: idx + 1,
+        })),
+        days,
+        invoiceLineItems: [{ description: `${clampedDays}-Day Private Sri Lanka Circuit (${pax} Pax)`, quantity: 1, unitPrice: clampedDays * 420 }],
+        invoiceNotes: 'Generated using Hansana Tours fallback circuit template. Customize hotels and net rates directly.',
+        pinnedOffline: true,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      suiteDb
+        .prepare(
+          `INSERT INTO suite_itineraries
+           (id, user_id, title, reference_code, client_name, client_email, pax, start_date, end_date, currency, tax_rate, status, data_json, pinned_offline, updated_at, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`
+        )
+        .run(
+          newId,
+          req.suiteUser!.id,
+          itinerary.title,
+          itinerary.referenceCode,
+          itinerary.clientName,
+          itinerary.clientEmail,
+          itinerary.pax,
+          itinerary.startDate,
+          itinerary.endDate,
+          itinerary.currency,
+          itinerary.taxRate,
+          itinerary.status,
+          JSON.stringify(itinerary),
+          now,
+          now
+        );
+
+      return res.status(201).json({ itinerary, source: 'fallback' });
+    }
     console.warn(`AI generate itinerary unavailable (${parsed.status}): ${parsed.message}`);
     return res.status(parsed.status).json({ error: parsed.message });
   }
@@ -990,7 +1093,123 @@ Return compact, strictly valid JSON with realistic properties in ${destination},
     return res.json(resultPayload);
   } catch (err: any) {
     const parsed = parseGeminiError(err);
-    console.warn(`AI hotel rate lookup unavailable (${parsed.status}): ${parsed.message}`);
+    console.warn(`AI hotel rate lookup fallback active (${parsed.status}): ${parsed.message}`);
+
+    if (parsed.isTransient || parsed.status === 503 || parsed.status === 504 || parsed.status === 429) {
+      const {
+        destination = 'Sigiriya',
+        checkIn = '',
+        checkOut = '',
+        guests = 2,
+        tier = '5-Star Luxury Boutique',
+        currency = 'USD',
+        preferredHotel = '',
+      } = req.body || {};
+
+      const destClean = String(destination || 'Sri Lanka').trim();
+      const curr = String(currency || 'USD').toUpperCase();
+      const fxFactor = curr === 'LKR' ? 300 : curr === 'EUR' ? 0.92 : curr === 'GBP' ? 0.78 : 1;
+      const periodLabel = checkIn && checkOut ? `${checkIn} to ${checkOut}` : checkIn || 'Upcoming dates';
+
+      const savedRates = suiteDb
+        .prepare(
+          `SELECT hotel_name AS hotelName, destination, room_category AS roomCategory,
+                  board_basis AS boardBasis, contract_rate AS contractRate, rack_rate AS rackRate,
+                  currency, reservations_email AS reservationsEmail, notes
+           FROM suite_hotel_rates
+           WHERE user_id = ?
+           ORDER BY updated_at DESC`
+        )
+        .all(req.suiteUser!.id) as Array<any>;
+
+      const destLower = destClean.toLowerCase();
+      const prefLower = String(preferredHotel || '').trim().toLowerCase();
+      const matchedSaved = savedRates.filter(
+        (r) =>
+          String(r.destination || '').toLowerCase().includes(destLower) ||
+          (prefLower && String(r.hotelName || '').toLowerCase().includes(prefLower))
+      );
+
+      const baseTemplates = [
+        {
+          hotelName: preferredHotel.trim() || `${destClean} Heritage Sanctuary & Spa`,
+          starRating: tier.includes('4-Star') ? 4 : 5,
+          roomCategory: 'Deluxe Suite',
+          boardBasis: 'HB',
+          contractUsd: tier.includes('Mid-Range') ? 115 : tier.includes('4-Star') ? 165 : 245,
+          rackUsd: tier.includes('Mid-Range') ? 155 : tier.includes('4-Star') ? 225 : 330,
+          reservationsEmail: '',
+          highlights: `Preferred tour-operator partner property in ${destClean} with private transfers and flexible meal plans.`,
+        },
+        {
+          hotelName: `Grand ${destClean} Boutique Villas`,
+          starRating: 5,
+          roomCategory: 'Garden Pool Villa',
+          boardBasis: 'HB',
+          contractUsd: 290,
+          rackUsd: 395,
+          reservationsEmail: '',
+          highlights: `Spacious boutique villas in ${destClean} ideal for private luxury circuits.`,
+        },
+        {
+          hotelName: `${destClean} Resort & Retreat`,
+          starRating: 4,
+          roomCategory: 'Superior Double Room',
+          boardBasis: 'BB',
+          contractUsd: 145,
+          rackUsd: 195,
+          reservationsEmail: '',
+          highlights: `Well-located 4-star comfort property with strong tour-operator allocation availability.`,
+        },
+      ];
+
+      const mergedHotels = [
+        ...matchedSaved.slice(0, 3).map((r) => ({
+          hotelName: r.hotelName,
+          starRating: 5,
+          roomCategory: r.roomCategory || 'Deluxe Room',
+          boardBasis: r.boardBasis || 'HB',
+          contractRatePerNight: Math.round((Number(r.contractRate) || 180) * 100) / 100,
+          rackRatePerNight: Math.round((Number(r.rackRate) || Number(r.contractRate) * 1.3 || 240) * 100) / 100,
+          reservationsEmail: EMAIL_RE.test(String(r.reservationsEmail || '').trim())
+            ? String(r.reservationsEmail).trim()
+            : '',
+          highlights: r.notes || `From your curated Admin Hotel Contract directory (${r.currency}).`,
+        })),
+        ...baseTemplates.slice(0, Math.max(0, 3 - matchedSaved.length)).map((t) => ({
+          hotelName: t.hotelName,
+          starRating: t.starRating,
+          roomCategory: t.roomCategory,
+          boardBasis: t.boardBasis,
+          contractRatePerNight: Math.round(t.contractUsd * fxFactor),
+          rackRatePerNight: Math.round(t.rackUsd * fxFactor),
+          reservationsEmail: t.reservationsEmail,
+          highlights: t.highlights,
+        })),
+      ].map((h) => ({
+        ...h,
+        inquirySubject: `Tour Operator Contract Rate Inquiry — ${h.hotelName} (${periodLabel})`,
+        inquiryBody:
+          `Dear Reservations Team at ${h.hotelName},\n\n` +
+          `Greetings from Hansana Tours And Travels PVT LTD.\n\n` +
+          `Please share your best tour-operator net contract rate and room availability for:\n` +
+          `- Check-in / Check-out: ${periodLabel}\n` +
+          `- Guests: ${guests} Pax\n` +
+          `- Room Category: ${h.roomCategory} (${h.boardBasis})\n` +
+          `- Target Currency: ${curr}\n\n` +
+          `Kindly advise applicable meal supplements and booking cut-off terms.\n\n` +
+          `Warm regards,\nContracting Desk · Hansana Tours And Travels PVT LTD`,
+      }));
+
+      return res.json({
+        destination: destClean,
+        seasonAdvisory: `Indicative benchmark estimates shown while live AI is busy (${matchedSaved.length > 0 ? 'including your saved Admin Contract Rates' : 'confirm net tariff via Booking.com or Gmail inquiry'}).`,
+        currency: curr,
+        hotels: mergedHotels,
+        source: 'fallback',
+      });
+    }
+
     return res.status(parsed.status).json({ error: parsed.message });
   }
 });
@@ -1159,7 +1378,59 @@ Provide their official hotel name, location, official reservations email address
     return res.json(payload);
   } catch (err: any) {
     const parsed = parseGeminiError(err);
-    console.warn(`AI hotel contact search unavailable (${parsed.status}): ${parsed.message}`);
+    console.warn(`AI hotel contact search fallback active (${parsed.status}): ${parsed.message}`);
+    if (parsed.isTransient || parsed.status === 503 || parsed.status === 504 || parsed.status === 429) {
+      const {
+        query = '',
+        destination = 'Sigiriya',
+        checkIn = '',
+        checkOut = '',
+        guests = 2,
+        currency = 'USD',
+      } = req.body || {};
+      const searchTarget = String(query || '').trim() || String(destination || '').trim();
+      const periodLabel = checkIn && checkOut ? `${checkIn} to ${checkOut}` : checkIn || 'Upcoming dates';
+      const savedRates = suiteDb
+        .prepare(
+          `SELECT hotel_name AS hotelName, destination, reservations_email AS reservationsEmail, phone, website_url AS websiteUrl, notes
+           FROM suite_hotel_rates
+           WHERE user_id = ?
+           ORDER BY updated_at DESC`
+        )
+        .all(req.suiteUser!.id) as Array<any>;
+      const qLower = searchTarget.toLowerCase();
+      const matches = savedRates.filter(
+        (r) =>
+          String(r.hotelName || '').toLowerCase().includes(qLower) ||
+          String(r.destination || '').toLowerCase().includes(qLower)
+      );
+      const list = matches.length > 0 ? matches.slice(0, 4) : [{ hotelName: searchTarget, destination, reservationsEmail: '', phone: '', websiteUrl: '', notes: 'Enter official reservations email before dispatching inquiry.' }];
+      const contacts = list.map((item: any) => {
+        const cleanEmail = String(item?.reservationsEmail || '').trim();
+        const validEmail = EMAIL_RE.test(cleanEmail) ? cleanEmail : '';
+        const hotelName = String(item?.hotelName || searchTarget).trim();
+        return {
+          hotelName,
+          location: String(item?.destination || destination || '').trim(),
+          reservationsEmail: validEmail,
+          phone: String(item?.phone || '').trim(),
+          websiteUrl: String(item?.websiteUrl || '').trim(),
+          notes: String(item?.notes || '').trim(),
+          emailFound: Boolean(validEmail),
+          inquirySubject: `Tour Operator Contract Rate Inquiry — ${hotelName} (${periodLabel})`,
+          inquiryBody:
+            `Dear Reservations Team at ${hotelName},\n\n` +
+            `Greetings from Hansana Tours And Travels PVT LTD.\n\n` +
+            `We would like to request your best tour-operator contract / net rates and room availability for:\n` +
+            `- Dates: ${periodLabel}\n` +
+            `- Guests: ${guests} Pax\n` +
+            `- Preferred Currency: ${currency}\n\n` +
+            `Kindly reply with available room categories, meal plan options (BB/HB/FB), and payment/release terms.\n\n` +
+            `Warm regards,\nContracting Desk · Hansana Tours And Travels PVT LTD`,
+        };
+      });
+      return res.json({ contacts, sources: [], grounded: false, fallback: true, rawSummary: '' });
+    }
     return res.status(parsed.status).json({ error: parsed.message });
   }
 });
@@ -1481,7 +1752,113 @@ Provide hotelName, location, roomType, official reservationsEmail if publicly we
     return res.json(payload);
   } catch (err: any) {
     const parsed = parseGeminiError(err);
-    console.warn(`Booking.com search unavailable (${parsed.status}): ${parsed.message}`);
+    console.warn(`Booking.com search fallback active (${parsed.status}): ${parsed.message}`);
+    if (parsed.isTransient || parsed.status === 503 || parsed.status === 504 || parsed.status === 429) {
+      const {
+        query = '',
+        destination = 'Sigiriya',
+        checkIn = '',
+        checkOut = '',
+        guests = 2,
+        currency = 'USD',
+      } = req.body || {};
+      const searchTarget = String(query || '').trim() || String(destination || '').trim() || 'Sri Lanka';
+      const pax = Math.max(1, Number(guests) || 2);
+      const curr = String(currency || 'USD').toUpperCase();
+      const checkInStr = String(checkIn || '').trim();
+      const checkOutStr = String(checkOut || '').trim();
+      const fullQuery =
+        destination && !searchTarget.toLowerCase().includes(String(destination).toLowerCase())
+          ? `${searchTarget}, ${destination}`
+          : searchTarget;
+      const bookingSearchUrl = buildBookingSearchUrl({
+        query: fullQuery,
+        checkIn: checkInStr,
+        checkOut: checkOutStr,
+        guests: pax,
+        currency: curr,
+      });
+      const periodLabel = checkInStr && checkOutStr ? `${checkInStr} to ${checkOutStr}` : checkInStr || 'Upcoming dates';
+      const savedRates = suiteDb
+        .prepare(
+          `SELECT hotel_name AS hotelName, destination, room_category AS roomCategory,
+                  contract_rate AS contractRate, reservations_email AS reservationsEmail,
+                  phone, website_url AS websiteUrl, booking_com_url AS bookingComUrl
+           FROM suite_hotel_rates
+           WHERE user_id = ?
+           ORDER BY updated_at DESC`
+        )
+        .all(req.suiteUser!.id) as Array<any>;
+      const qLower = searchTarget.toLowerCase();
+      const matches = savedRates.filter(
+        (r) =>
+          String(r.hotelName || '').toLowerCase().includes(qLower) ||
+          String(r.destination || '').toLowerCase().includes(qLower)
+      );
+      const baseList =
+        matches.length > 0
+          ? matches.slice(0, 4)
+          : [
+              {
+                hotelName: searchTarget,
+                destination,
+                roomCategory: 'Deluxe Room',
+                contractRate: null,
+                reservationsEmail: '',
+                phone: '',
+                websiteUrl: '',
+                bookingComUrl: bookingSearchUrl,
+              },
+            ];
+      const hotels = baseList.map((item: any) => {
+        const hotelName = String(item?.hotelName || searchTarget).trim();
+        const location = String(item?.destination || destination || '').trim();
+        const cleanEmail = String(item?.reservationsEmail || '').trim();
+        const validEmail = EMAIL_RE.test(cleanEmail) ? cleanEmail : '';
+        const bookingComUrl = sanitizeBookingUrl(
+          item?.bookingComUrl || '',
+          `${hotelName} ${location}`.trim(),
+          checkInStr,
+          checkOutStr,
+          pax,
+          curr
+        );
+        return {
+          hotelName,
+          location,
+          bookingComUrl,
+          reviewScore: '',
+          roomType: String(item?.roomCategory || 'Deluxe Room').trim(),
+          nightlyRate: null,
+          currency: curr,
+          rateNote: 'Live search temporarily busy — open Booking.com link directly to inspect real-time inventory & rates.',
+          reservationsEmail: validEmail,
+          emailFound: Boolean(validEmail),
+          phone: String(item?.phone || '').trim(),
+          websiteUrl: String(item?.websiteUrl || '').trim(),
+          sourceMode: 'directory_fallback' as const,
+          inquirySubject: `Tour Operator Contract Rate Request — ${hotelName} (${periodLabel})`,
+          inquiryBody:
+            `Dear Reservations Team at ${hotelName},\n\n` +
+            `Greetings from Hansana Tours And Travels PVT LTD.\n\n` +
+            `We are preparing an itinerary for our guests and would appreciate your best tour-operator contract / net rates and room availability:\n` +
+            `- Check-in / Check-out: ${periodLabel}\n` +
+            `- Guests: ${pax} Pax\n` +
+            `- Room Category: ${String(item?.roomCategory || 'Deluxe Room').trim()}\n` +
+            `- Preferred Currency: ${curr}\n\n` +
+            `Kindly share your net B2B rates across meal plans (BB / HB / FB) along with release and payment terms.\n\n` +
+            `Warm regards,\nContracting Desk · Hansana Tours And Travels PVT LTD`,
+        };
+      });
+      return res.json({
+        hotels,
+        bookingSearchUrl,
+        sources: [],
+        sourceMode: 'directory_fallback',
+        demandApiConfigured: Boolean(String(process.env.BOOKING_DEMAND_API_KEY || '').trim()),
+        rawSummary: '',
+      });
+    }
     return res.status(parsed.status).json({ error: parsed.message });
   }
 });
@@ -2301,7 +2678,53 @@ Return compact, strictly valid JSON with:
     return res.json({ storyboard: parsed });
   } catch (err: any) {
     const parsed = parseGeminiError(err);
-    console.warn(`AI video storyboard unavailable (${parsed.status}): ${parsed.message}`);
+    console.warn(`AI video storyboard fallback active (${parsed.status}): ${parsed.message}`);
+    if (parsed.isTransient || parsed.status === 503 || parsed.status === 504 || parsed.status === 429) {
+      const {
+        title = 'Sri Lanka Luxury Private Circuit',
+        overview = '',
+        clientName = '',
+        days = [],
+        aspectRatio = '16:9',
+        style = 'Cinematic Luxury Travel Documentary',
+        musicMood = 'Warm Tropical Acoustic & Strings',
+      } = req.body || {};
+
+      const scenes = (Array.isArray(days) ? days : []).slice(0, 12).map((d: any, idx: number) => ({
+        dayNumber: Number(d.dayNumber) || idx + 1,
+        headline: d.title || `Day ${idx + 1}: ${d.destination || 'Sri Lanka'}`,
+        durationSec: 5,
+        narration: `Welcome to ${d.destination || 'Sri Lanka'}, where ${String(d.morning || 'private cultural and scenic discoveries await').slice(0, 120)} before unwinding at ${d.accommodation || 'your boutique retreat'}.`,
+        onScreenCaption: `${d.destination || 'Sri Lanka'} · ${d.accommodation || 'Boutique Luxury'}`,
+        googleFlowPrompt: `${style} shot in ${aspectRatio} framing of ${d.destination || 'Sri Lanka'} (${d.title || ''}). Golden-hour light, slow aerial drone reveal transitioning to stabilized gimbal tracking across iconic scenery near ${d.accommodation || 'luxury resort'}. Crisp 4K cinema color grade.`,
+        googleVidsCue: `Fade in destination photo (${d.destination || 'Sri Lanka'}) with gentle zoom, lower-third title card, smooth cross-dissolve.`,
+      }));
+
+      const narrationScript = [
+        `Prepared exclusively for ${clientName || 'our VIP guests'} by Hansana Tours And Travels PVT LTD.`,
+        overview || `Discover ${title} across ${scenes.length} unforgettable days.`,
+        ...scenes.map((s) => `Day ${s.dayNumber}: ${s.narration}`),
+        `Begin your private Sri Lanka journey with Hansana Tours And Travels PVT LTD.`,
+      ].join('\n\n');
+
+      const googleVidsOutline = [
+        `1. Opening Title (3s): "${title}" — Client: ${clientName || 'VIP Guests'} | Soundtrack: ${musicMood}`,
+        ...scenes.map((s) => `2.${s.dayNumber}. Scene ${s.dayNumber} (${s.durationSec}s): ${s.headline} — ${s.googleVidsCue}`),
+        `3. Closing Card (3s): Hansana Tours And Travels PVT LTD · Bespoke Private Chauffeur-Guided Luxury`,
+      ].join('\n');
+
+      return res.json({
+        storyboard: {
+          videoTitle: title,
+          tagline: `A Bespoke ${scenes.length}-Day Private Journey for ${clientName || 'VIP Guests'}`,
+          musicMood,
+          narrationScript,
+          googleVidsOutline,
+          scenes,
+          fallback: true,
+        },
+      });
+    }
     return res.status(parsed.status).json({ error: parsed.message });
   }
 });
