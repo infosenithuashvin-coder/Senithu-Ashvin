@@ -217,39 +217,6 @@ export function downloadStandaloneHtmlApp(appUrl: string, appName: string = 'Han
   triggerDownload(blob, `${safeName}_Standalone_Desktop.html`);
 }
 
-/**
- * Instantly launches the application in a standalone, frameless popup window
- * without browser tabs or address bar - works right inside any browser!
- */
-export function launchInStandaloneWindow(appUrl: string, title: string = 'Hansana Tours') {
-  const width = Math.min(window.screen.availWidth - 80, 1440);
-  const height = Math.min(window.screen.availHeight - 80, 960);
-  const left = Math.max(0, (window.screen.availWidth - width) / 2);
-  const top = Math.max(0, (window.screen.availHeight - height) / 2);
-
-  const features = [
-    `width=${width}`,
-    `height=${height}`,
-    `left=${left}`,
-    `top=${top}`,
-    'popup=yes',
-    'menubar=no',
-    'toolbar=no',
-    'location=no',
-    'status=no',
-    'scrollbars=yes',
-    'resizable=yes'
-  ].join(',');
-
-  const popup = window.open(appUrl, `Standalone_${title.replace(/\s+/g, '_')}`, features);
-  if (!popup || popup.closed || typeof popup.closed === 'undefined') {
-    // Popup was blocked, redirect in new top-level tab
-    window.open(appUrl, '_blank');
-  } else {
-    popup.focus();
-  }
-}
-
 function triggerDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

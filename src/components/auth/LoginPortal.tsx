@@ -27,9 +27,7 @@ import { PWAInstallModal } from '../common/PWAInstallModal';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { isAdminStudioDeepLink } from '../../utils/appUrls';
 
-export const LoginPortal: React.FC<{ onOpenItinerarySuite?: () => void }> = ({
-  onOpenItinerarySuite,
-}) => {
+export const LoginPortal: React.FC = () => {
   const { login, biometricLogin, company, systemBackground } = useAccounting();
   const [pin, setPin] = useState('');
   const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);
@@ -438,19 +436,6 @@ export const LoginPortal: React.FC<{ onOpenItinerarySuite?: () => void }> = ({
             <Cpu className="w-4 h-4 text-cyan-400" />
             <span>J.A.R.V.I.S. Voice Recognition & Biometric Passkey Active</span>
           </div>
-
-          {onOpenItinerarySuite && (
-            <div>
-              <button
-                type="button"
-                onClick={onOpenItinerarySuite}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-300 text-xs font-semibold transition-all cursor-pointer"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Open Hansana Tours Itinerary Suite</span>
-              </button>
-            </div>
-          )}
 
           {!isStandalone && (
             <div>

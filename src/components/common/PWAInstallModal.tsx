@@ -28,8 +28,7 @@ import {
   downloadMacDesktopLauncher,
   downloadLinuxDesktopEntry,
   downloadLinuxShellLauncher,
-  downloadStandaloneHtmlApp,
-  launchInStandaloneWindow
+  downloadStandaloneHtmlApp
 } from '../../utils/desktopLauncher';
 
 interface PWAInstallModalProps {
@@ -49,6 +48,7 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
   });
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedLinuxCmd, setCopiedLinuxCmd] = useState(false);
+  const [qrLoadFailed, setQrLoadFailed] = useState(false);
 
   if (!isOpen) return null;
 
@@ -70,15 +70,27 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
     }
   };
 
-  const handleCopyLink = () => {
-    navigator.clipboard.writeText(liveUrl);
+  const handleCopyLink = async () => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(liveUrl);
+      }
+    } catch {
+      // Clipboard blocked in restricted iframe
+    }
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2500);
   };
 
-  const handleCopyLinuxCmd = () => {
+  const handleCopyLinuxCmd = async () => {
     const cmd = `curl -sSL "${liveUrl}" | sh`;
-    navigator.clipboard.writeText(cmd);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(cmd);
+      }
+    } catch {
+      // Clipboard blocked in restricted iframe
+    }
     setCopiedLinuxCmd(true);
     setTimeout(() => setCopiedLinuxCmd(false), 2500);
   };
@@ -197,13 +209,15 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
                     </a>
                   )}
 
-                  <button
-                    onClick={() => launchInStandaloneWindow(liveUrl, 'Hansana Tours ERP')}
-                    className="w-full sm:w-auto px-4 py-2 bg-white/10 hover:bg-white/20 text-white border border-white/20 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  <a
+                    href={openInNewTabUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full sm:w-auto px-4 py-2 bg-white/10 hover:bg-white/20 text-white border border-white/20 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <Maximize2 className="w-3.5 h-3.5 text-cyan-300" />
-                    <span>Launch Standalone App Window</span>
-                  </button>
+                    <span>Open Standalone Tab</span>
+                  </a>
                 </div>
               </div>
             </div>
@@ -424,11 +438,19 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
               <div className="mt-4 space-y-4 animate-in fade-in">
                 <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex flex-col sm:flex-row items-center gap-5">
                   <div className="w-36 h-36 p-2 bg-white rounded-2xl shadow-md border border-slate-200 shrink-0 flex items-center justify-center">
-                    <img 
-                      src={qrCodeUrl} 
-                      alt="Scan to Install Hansana Tours on Mobile" 
-                      className="w-full h-full object-contain"
-                    />
+                    {!qrLoadFailed ? (
+                      <img 
+                        src={qrCodeUrl} 
+                        alt="Scan to Install Hansana Tours on Mobile" 
+                        onError={() => setQrLoadFailed(true)}
+                        className="w-full h-full object-contain"
+                      />
+                    ) : (
+                      <div className="flex flex-col items-center justify-center text-center p-2 text-slate-600 gap-1.5">
+                        <QrCode className="w-10 h-10 text-emerald-600" />
+                        <span className="text-[10px] font-semibold leading-tight">Use Copy Mobile Link to open on phone</span>
+                      </div>
+                    )}
                   </div>
 
                   <div className="space-y-2 text-center sm:text-left">

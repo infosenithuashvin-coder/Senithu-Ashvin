@@ -143,6 +143,9 @@ export const JarvisVoiceAssistant: React.FC<JarvisVoiceAssistantProps> = ({
 
   const recognitionRef = useRef<any>(null);
   const synthRef = useRef<SpeechSynthesis | null>(null);
+  const isListeningRef = useRef<boolean>(false);
+  const fatalSpeechErrorRef = useRef<boolean>(false);
+  const handleVoiceCommandRef = useRef<(cmd: string) => void>(() => {});
 
   // Speak aloud in JARVIS persona
   const speakJarvis = (text: string) => {
@@ -166,11 +169,10 @@ export const JarvisVoiceAssistant: React.FC<JarvisVoiceAssistantProps> = ({
 
       utterance.onstart = () => setArcStatus('speaking');
       utterance.onend = () => {
-        setArcStatus('listening');
-        try {
-          startListening();
-        } catch {
-          // ignore
+        if (isListeningRef.current && !fatalSpeechErrorRef.current) {
+          setArcStatus('listening');
+        } else {
+          setArcStatus('idle');
         }
       };
       utterance.onerror = () => setArcStatus('idle');
@@ -192,8 +194,7 @@ export const JarvisVoiceAssistant: React.FC<JarvisVoiceAssistantProps> = ({
         return () => clearTimeout(timer);
       } else {
         const timer = setTimeout(() => {
-          speakJarvis('At your service, sir. Live speech channel is active. Speak your commands.');
-          startListening();
+          speakJarvis('At your service, sir. Type a command or activate your microphone when ready.');
         }, 200);
         return () => clearTimeout(timer);
       }
@@ -238,6 +239,7 @@ export const JarvisVoiceAssistant: React.FC<JarvisVoiceAssistantProps> = ({
       recognition.lang = 'en-US';
 
       recognition.onstart = () => {
+        isListeningRef.current = true;
         setIsListening(true);
         setArcStatus('listening');
       };
@@ -252,34 +254,48 @@ export const JarvisVoiceAssistant: React.FC<JarvisVoiceAssistantProps> = ({
         const latestResult = event.results[event.results.length - 1];
         if (latestResult.isFinal) {
           const finalCommand = latestResult[0].transcript.trim();
-          handleVoiceCommand(finalCommand);
+          handleVoiceCommandRef.current(finalCommand);
         }
       };
 
       recognition.onerror = (event: any) => {
-        console.warn('Speech recognition notice:', event.error);
-        // Keep listening state visually active or gently reset
+        const errCode = event?.error || 'unknown';
+        if (errCode === 'not-allowed' || errCode === 'service-not-allowed' || errCode === 'audio-capture') {
+          fatalSpeechErrorRef.current = true;
+          isListeningRef.current = false;
+          setIsListening(false);
+          setArcStatus('idle');
+          setMicStatusMsg('Microphone access was blocked in this browser window. Use typed commands below or allow microphone access.');
+        } else if (errCode === 'network' || errCode === 'aborted') {
+          isListeningRef.current = false;
+          setIsListening(false);
+          setArcStatus('idle');
+        }
       };
 
       recognition.onend = () => {
-        // Auto restart if still marked as listening
-        if (isListening) {
+        if (isListeningRef.current && !fatalSpeechErrorRef.current) {
           try {
             recognition.start();
           } catch {
-            // ignore
+            isListeningRef.current = false;
+            setIsListening(false);
+            setArcStatus('idle');
           }
         } else {
+          isListeningRef.current = false;
+          setIsListening(false);
           setArcStatus('idle');
         }
       };
 
       recognitionRef.current = recognition;
-    } catch (e) {
+    } catch {
       setSpeechSupported(false);
     }
 
     return () => {
+      isListeningRef.current = false;
       if (recognitionRef.current) {
         try {
           recognitionRef.current.stop();
@@ -294,10 +310,15 @@ export const JarvisVoiceAssistant: React.FC<JarvisVoiceAssistantProps> = ({
     const res = await micManager.requestAccess();
     setMicStatusMsg(res.message);
     if (res.success) {
+      fatalSpeechErrorRef.current = false;
       addTerminalLog('system', `MICROPHONE ACCESS GRANTED: ${res.message}`);
       speakJarvis('Microphone access enabled, sir. Live sensors active.');
       startListening();
     } else {
+      fatalSpeechErrorRef.current = true;
+      isListeningRef.current = false;
+      setIsListening(false);
+      setArcStatus('idle');
       addTerminalLog('system', `MIC HARDWARE NOTICE: ${res.message}`);
     }
   };
@@ -349,22 +370,6 @@ export const JarvisVoiceAssistant: React.FC<JarvisVoiceAssistantProps> = ({
 
     addTerminalLog('jarvis', vocalBriefing);
     speakJarvis(vocalBriefing);
-
-    // Auto-engage microphone sensor so speech recognition is ready
-    try {
-      const micRes = await micManager.requestAccess();
-      if (micRes.success) {
-        addTerminalLog('system', `MICROPHONE ACCESS ACTIVE: ${micRes.message}`);
-      } else {
-        addTerminalLog('system', `MIC STATUS: ${micRes.message}`);
-      }
-    } catch (e) {
-      console.warn('Mic auto-connect notice:', e);
-    }
-
-    setTimeout(() => {
-      startListening();
-    }, 1200);
   };
 
   // Morning Brief Function: Aggregates current cash-on-hand, today's total expenses, and fetches the latest USD/LKR rate from reliable finance API source
@@ -478,26 +483,47 @@ export const JarvisVoiceAssistant: React.FC<JarvisVoiceAssistantProps> = ({
   };
 
   const startListening = async () => {
-    setIsListening(true);
-    setArcStatus('listening');
-    try {
-      if (typeof navigator !== 'undefined' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        await navigator.mediaDevices.getUserMedia({ audio: true });
-      }
-    } catch (err) {
-      console.warn('Microphone permission prompt notice:', err);
+    if (!speechSupported || !recognitionRef.current) {
+      setMicStatusMsg('Browser speech recognition is unavailable here. Use the command bar below.');
+      isListeningRef.current = false;
+      setIsListening(false);
+      setArcStatus('idle');
+      return;
     }
 
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.start();
-      } catch (e) {
-        // Sandbox fallback: simulation mode active
+    if (micManager.getState() !== 'granted') {
+      const micRes = await micManager.requestAccess();
+      setMicStatusMsg(micRes.message);
+      if (!micRes.success) {
+        fatalSpeechErrorRef.current = true;
+        isListeningRef.current = false;
+        setIsListening(false);
+        setArcStatus('idle');
+        return;
       }
+      fatalSpeechErrorRef.current = false;
+    }
+
+    if (fatalSpeechErrorRef.current) {
+      isListeningRef.current = false;
+      setIsListening(false);
+      setArcStatus('idle');
+      return;
+    }
+
+    isListeningRef.current = true;
+    setIsListening(true);
+    setArcStatus('listening');
+
+    try {
+      recognitionRef.current.start();
+    } catch {
+      // Recognition may already be active or blocked by sandbox policy
     }
   };
 
   const stopListening = () => {
+    isListeningRef.current = false;
     setIsListening(false);
     setArcStatus('idle');
     if (recognitionRef.current) {
@@ -888,6 +914,8 @@ export const JarvisVoiceAssistant: React.FC<JarvisVoiceAssistantProps> = ({
     speakJarvis(reply);
     setIsProcessing(false);
   };
+
+  handleVoiceCommandRef.current = handleVoiceCommand;
 
   const handleManualSubmit = (e: React.FormEvent) => {
     e.preventDefault();

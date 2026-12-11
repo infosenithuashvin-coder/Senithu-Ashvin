@@ -43,6 +43,7 @@ export const PriceEditorModal: React.FC<PriceEditorModalProps> = ({ isOpen, onCl
   const [activeTab, setActiveTab] = useState<'packages' | 'invoices' | 'expenses' | 'budgets' | 'accounts'>('packages');
   const [searchTerm, setSearchTerm] = useState('');
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [confirmClearPrices, setConfirmClearPrices] = useState(false);
 
   // Local editing states to avoid continuous re-rendering until save
   const [packageEdits, setPackageEdits] = useState<Record<string, { usd: number; lkr: number }>>({});
@@ -154,7 +155,7 @@ export const PriceEditorModal: React.FC<PriceEditorModalProps> = ({ isOpen, onCl
 
   // Clear all prices for active tab so user can enter custom prices from scratch
   const handleClearAllPrices = () => {
-    if (!confirm(`Are you sure you want to clear all prices for ${activeTab}? All amounts will be set to 0 so you can enter your own custom pricing.`)) return;
+    setConfirmClearPrices(false);
 
     if (activeTab === 'packages') {
       tourPackages.forEach(pkg => {
@@ -395,14 +396,32 @@ export const PriceEditorModal: React.FC<PriceEditorModalProps> = ({ isOpen, onCl
                 <Printer className="w-3.5 h-3.5 text-slate-400" />
                 <span className="hidden sm:inline">Print</span>
               </button>
-              <button
-                onClick={handleClearAllPrices}
-                className="flex items-center gap-1.5 px-3 py-2 bg-red-950/60 hover:bg-red-900/60 text-red-400 border border-red-900/50 rounded-xl text-xs font-semibold transition-colors"
-                title="Clear all prices to 0 so you can edit from scratch"
-              >
-                <X className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Clear Prices</span>
-              </button>
+              {confirmClearPrices ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={handleClearAllPrices}
+                    className="flex items-center gap-1 px-2.5 py-2 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-bold transition-colors"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Confirm Clear</span>
+                  </button>
+                  <button
+                    onClick={() => setConfirmClearPrices(false)}
+                    className="px-2.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold transition-colors"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setConfirmClearPrices(true)}
+                  className="flex items-center gap-1.5 px-3 py-2 bg-red-950/60 hover:bg-red-900/60 text-red-400 border border-red-900/50 rounded-xl text-xs font-semibold transition-colors"
+                  title="Clear all prices to 0 so you can edit from scratch"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Clear Prices</span>
+                </button>
+              )}
             </div>
           </div>
         </div>

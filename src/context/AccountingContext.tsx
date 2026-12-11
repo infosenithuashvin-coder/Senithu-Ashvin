@@ -41,7 +41,7 @@ import {
   INITIAL_TOUR_VEHICLES,
   INITIAL_TOUR_GUIDES,
   INITIAL_TOUR_BOOKINGS
-} from '../data/initialData';
+} from '../constants/initialData';
 import {
   isIndexedDBAvailable,
   openAccountingDB,

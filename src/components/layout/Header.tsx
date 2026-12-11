@@ -131,7 +131,10 @@ export const Header: React.FC<HeaderProps> = ({
     const a = document.createElement('a');
     a.href = url;
     a.download = `hansana_tours_backup_${new Date().toISOString().split('T')[0]}.json`;
+    document.body.appendChild(a);
     a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
     setShowSettingsMenu(false);
   };
 

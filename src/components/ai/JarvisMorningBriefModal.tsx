@@ -62,7 +62,7 @@ export const JarvisMorningBriefModal: React.FC<JarvisMorningBriefModalProps> = (
 
   if (!isOpen) return null;
 
-  const handleCopySummary = () => {
+  const handleCopySummary = async () => {
     const textToCopy = `*J.A.R.V.I.S. MORNING BRIEF // DAILY EXECUTIVE SUMMARY*
 Date: ${brief.date} (${brief.time})
 ----------------------------------------
@@ -74,11 +74,15 @@ ${brief.largestTodayExpense ? `  - Largest Today: ${brief.largestTodayExpense.fo
 ----------------------------------------
 Hansana Tours And Travels PVT LTD · Mark 95 Financial Core`;
 
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(textToCopy);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2200);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(textToCopy);
+      }
+    } catch {
+      // Clipboard blocked in restricted iframe
     }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2200);
   };
 
   return (

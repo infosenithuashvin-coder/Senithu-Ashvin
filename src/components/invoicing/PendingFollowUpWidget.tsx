@@ -56,9 +56,15 @@ const EmailTemplateModal: React.FC<EmailTemplateModalProps> = ({
 
   const currentTemplate = templates[templateType];
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     const fullText = `To: ${invoice.clientEmail}\nSubject: ${currentTemplate.subject}\n\n${currentTemplate.body}`;
-    navigator.clipboard.writeText(fullText);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(fullText);
+      }
+    } catch {
+      // Clipboard blocked in restricted iframe
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 3000);
   };

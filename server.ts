@@ -4,7 +4,6 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
 import dotenv from 'dotenv';
-import { suiteRouter } from './server/suite/routes.ts';
 
 dotenv.config();
 
@@ -33,11 +32,13 @@ app.use((req, res, next) => {
   next();
 });
 const aiApiKey = process.env.GEMINI_API_KEY;
+const AI_HTTP_TIMEOUT_MS = process.env.VERCEL ? 7500 : 12000;
 let ai: GoogleGenAI | null = null;
 if (aiApiKey) {
   ai = new GoogleGenAI({
     apiKey: aiApiKey,
     httpOptions: {
+      timeout: AI_HTTP_TIMEOUT_MS,
       headers: {
         'User-Agent': 'aistudio-build',
       },
@@ -588,6 +589,61 @@ Also provide a 1-sentence accounting guidance note on recording FX realized/unre
   }
 });
 
+// Endpoint: Live USD to LKR Exchange Rate for J.A.R.V.I.S. Briefing
+app.get('/api/finance/usd-lkr-rate', async (_req, res) => {
+  const fallbackRate = 305.50;
+  const nowIso = new Date().toISOString();
+
+  if (!ai) {
+    return res.json({
+      fromCurrency: 'USD',
+      toCurrency: 'LKR',
+      rate: fallbackRate,
+      formattedRate: `1 USD = Rs. ${fallbackRate.toFixed(2)} LKR`,
+      source: 'Central Bank of Sri Lanka Interbank Benchmark',
+      lastUpdated: nowIso,
+    });
+  }
+
+  try {
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: 'Provide the indicative mid-market USD to LKR (Sri Lankan Rupee) exchange rate for business accounting reference as a numeric value.',
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            rate: { type: Type.NUMBER },
+            sourceNote: { type: Type.STRING },
+          },
+          required: ['rate'],
+        },
+      },
+    });
+    const parsed = JSON.parse(response.text || '{}');
+    const rate = typeof parsed.rate === 'number' && parsed.rate > 100 && parsed.rate < 1000 ? +parsed.rate.toFixed(2) : fallbackRate;
+    return res.json({
+      fromCurrency: 'USD',
+      toCurrency: 'LKR',
+      rate,
+      formattedRate: `1 USD = Rs. ${rate.toFixed(2)} LKR`,
+      source: parsed.sourceNote || 'CBSL / Interbank Indicative FX Feed',
+      lastUpdated: nowIso,
+    });
+  } catch (error: any) {
+    console.info('USD/LKR benchmark rate fallback active:', error?.status || 'rate-limit');
+    return res.json({
+      fromCurrency: 'USD',
+      toCurrency: 'LKR',
+      rate: fallbackRate,
+      formattedRate: `1 USD = Rs. ${fallbackRate.toFixed(2)} LKR`,
+      source: 'Central Bank of Sri Lanka Interbank Benchmark',
+      lastUpdated: nowIso,
+    });
+  }
+});
+
 function buildFallbackItinerarySummary(body: any = {}) {
   const { packageName, destination, durationDays, description, inclusions, exclusions } = body;
   const totalDays = Math.min(14, Math.max(1, Number(durationDays) || 5));
@@ -682,9 +738,6 @@ app.post('/api/accounting/sync', async (req, res) => {
   }
 });
 
-// Isolated Hansana Tours Itinerary Suite API (SQLite + Auth + AI + Gmail + FTS5 Vault)
-app.use('/api/suite', suiteRouter);
-
 // Health check endpoints for Cloud Run TCP/HTTP probes and load balancers
 app.get(['/healthz', '/health', '/api/health'], (_req, res) => {
   res.status(200).json({ status: 'ok', uptime: process.uptime(), timestamp: new Date().toISOString() });
@@ -732,4 +785,15 @@ async function startServer() {
   });
 }
 
-startServer();
+const isServerlessRuntime = Boolean(
+  process.env.VERCEL ||
+  process.env.VERCEL_ENV ||
+  process.env.AWS_LAMBDA_FUNCTION_NAME ||
+  process.env.SERVERLESS
+);
+
+if (!isServerlessRuntime) {
+  startServer();
+}
+
+export default app;

@@ -103,7 +103,10 @@ export const MasterPdfExportModal: React.FC<MasterPdfExportModalProps> = ({
     const a = document.createElement('a');
     a.href = url;
     a.download = `${(company.name || 'enterprise').replace(/\s+/g, '_')}_all_data_backup_${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
     a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
   };
 
   return (

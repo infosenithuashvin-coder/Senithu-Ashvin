@@ -111,8 +111,14 @@ export const AdministratorStudioView: React.FC<AdministratorStudioViewProps> = (
   const sharedStudioUrl = getAdminStudioUrl(SHARED_APP_URL);
   const devStudioUrl = getAdminStudioUrl(DEV_APP_URL);
 
-  const handleCopy = (value: string, key: string) => {
-    navigator.clipboard.writeText(value);
+  const handleCopy = async (value: string, key: string) => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+      }
+    } catch {
+      // Clipboard blocked in restricted iframe
+    }
     setCopiedId(key);
     setTimeout(() => setCopiedId(null), 2500);
   };
@@ -943,7 +949,10 @@ export const AdministratorStudioView: React.FC<AdministratorStudioViewProps> = (
                   const a = document.createElement('a');
                   a.href = url;
                   a.download = `hansana_admin_backup_${new Date().toISOString().split('T')[0]}.json`;
+                  document.body.appendChild(a);
                   a.click();
+                  document.body.removeChild(a);
+                  setTimeout(() => URL.revokeObjectURL(url), 1500);
                 }}
                 className="px-4 py-2 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
               >

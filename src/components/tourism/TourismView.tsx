@@ -77,6 +77,14 @@ export const TourismView: React.FC = () => {
 
   const [voucherBooking, setVoucherBooking] = useState<TourBooking | null>(null);
   const [successToast, setSuccessToast] = useState<string | null>(null);
+  const [errorToast, setErrorToast] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{
+    type: 'booking' | 'package' | 'vehicle' | 'guide';
+    id: string;
+    label: string;
+  } | null>(null);
+  const [payableModal, setPayableModal] = useState<'guide' | 'hotel' | 'food' | null>(null);
+  const [payableForm, setPayableForm] = useState({ name: '', amount: '100', tourRef: 'HTT-BKG-001' });
 
   // Guide Payments state - pristine, clean, saved to localStorage
   const [guidePaymentsList, setGuidePaymentsList] = useState<Array<{
@@ -271,6 +279,94 @@ export const TourismView: React.FC = () => {
     setTimeout(() => setSuccessToast(null), 3500);
   };
 
+  const showError = (msg: string) => {
+    setErrorToast(msg);
+    setTimeout(() => setErrorToast(null), 4500);
+  };
+
+  const handleConfirmDelete = () => {
+    if (!pendingDelete) return;
+    if (pendingDelete.type === 'booking') {
+      deleteTourBooking(pendingDelete.id);
+      showToast('Tour booking deleted.');
+    } else if (pendingDelete.type === 'package') {
+      deleteTourPackage(pendingDelete.id);
+      showToast('Tour package deleted.');
+    } else if (pendingDelete.type === 'vehicle') {
+      deleteTourVehicle(pendingDelete.id);
+      showToast('Vehicle deleted from fleet.');
+    } else if (pendingDelete.type === 'guide') {
+      deleteTourGuide(pendingDelete.id);
+      showToast('Guide removed from roster.');
+    }
+    setPendingDelete(null);
+  };
+
+  const openPayableModal = (kind: 'guide' | 'hotel' | 'food') => {
+    const defaultAmount = kind === 'hotel' ? '200' : kind === 'food' ? '50' : '100';
+    setPayableForm({ name: '', amount: defaultAmount, tourRef: 'HTT-BKG-001' });
+    setPayableModal(kind);
+  };
+
+  const handlePayableSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedName = payableForm.name.trim();
+    const amt = parseFloat(payableForm.amount) || 0;
+    const tourRef = payableForm.tourRef.trim() || 'HTT-BKG-001';
+    if (!trimmedName || !payableModal) {
+      showError('Please enter a name for the payable record.');
+      return;
+    }
+
+    if (payableModal === 'guide') {
+      setGuidePaymentsList(prev => [
+        ...prev,
+        {
+          id: `GP-${Date.now().toString().slice(-4)}`,
+          guideName: trimmedName,
+          tourRef,
+          daysCount: 1,
+          ratePerDay: amt,
+          totalAmount: amt,
+          status: 'Waiting Payment',
+          dueDate: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+        },
+      ]);
+      showToast('Added guide payment record.');
+    } else if (payableModal === 'hotel') {
+      setHotelPaymentsList(prev => [
+        ...prev,
+        {
+          id: `HP-${Date.now().toString().slice(-4)}`,
+          hotelName: trimmedName,
+          tourRef,
+          roomType: 'Standard Room',
+          nights: 1,
+          totalAmount: amt,
+          status: 'Waiting Payment',
+          dueDate: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+        },
+      ]);
+      showToast('Added hotel payment payable.');
+    } else if (payableModal === 'food') {
+      setFoodPaymentsList(prev => [
+        ...prev,
+        {
+          id: `FP-${Date.now().toString().slice(-4)}`,
+          restaurantName: trimmedName,
+          tourRef,
+          mealType: 'Meal Service',
+          paxCount: 2,
+          totalAmount: amt,
+          status: 'Pending',
+          date: new Date().toISOString().split('T')[0],
+        },
+      ]);
+      showToast('Added food payment expense.');
+    }
+    setPayableModal(null);
+  };
+
   // Filtered Bookings
   const filteredBookings = tourBookings.filter(b => {
     const matchesSearch = 
@@ -305,7 +401,7 @@ export const TourismView: React.FC = () => {
 
   const handleGenerateInvoiceFromItinerary = () => {
     if (!itineraryBuilder.clientName) {
-      alert('Please enter client/tourist name for the itinerary invoice.');
+      showError('Please enter client/tourist name for the itinerary invoice.');
       return;
     }
     const createdBooking = addTourBooking({
@@ -336,7 +432,7 @@ export const TourismView: React.FC = () => {
       showToast(`Itinerary calculated ($${calculatedItineraryPrice}) & Invoice #${inv.invoiceNumber} generated successfully!`);
       setActiveSubTab('bookings');
     } catch (err: any) {
-      alert(err.message || 'Failed to generate invoice');
+      showError(err?.message || 'Failed to generate invoice');
     }
   };
 
@@ -484,7 +580,7 @@ export const TourismView: React.FC = () => {
       const inv = createInvoiceFromBooking(bookingId);
       showToast(`Invoice #${inv.invoiceNumber} generated directly from booking!`);
     } catch (err: any) {
-      alert(err.message || 'Failed to generate invoice');
+      showError(err?.message || 'Failed to generate invoice');
     }
   };
 
@@ -689,6 +785,14 @@ export const TourismView: React.FC = () => {
         <div className="fixed top-20 right-8 z-50 bg-emerald-600 text-white px-5 py-3 rounded-xl shadow-xl flex items-center gap-3 animate-fade-in border border-emerald-400">
           <CheckCircle2 className="w-5 h-5 text-emerald-200" />
           <span className="font-semibold text-sm">{successToast}</span>
+        </div>
+      )}
+
+      {/* Error Notification Toast */}
+      {errorToast && (
+        <div className="fixed top-20 right-8 z-50 bg-red-600 text-white px-5 py-3 rounded-xl shadow-xl flex items-center gap-3 animate-fade-in border border-red-400">
+          <AlertCircle className="w-5 h-5 text-red-100" />
+          <span className="font-semibold text-sm">{errorToast}</span>
         </div>
       )}
 
@@ -1041,12 +1145,11 @@ export const TourismView: React.FC = () => {
                       )}
 
                       <button
-                        onClick={() => {
-                          if (confirm(`Are you sure you want to delete booking ${b.bookingNumber}?`)) {
-                            deleteTourBooking(b.id);
-                            showToast('Tour booking deleted.');
-                          }
-                        }}
+                        onClick={() => setPendingDelete({
+                          type: 'booking',
+                          id: b.id,
+                          label: `booking ${b.bookingNumber}`
+                        })}
                         className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all"
                         title="Delete Booking"
                       >
@@ -1298,26 +1401,7 @@ export const TourismView: React.FC = () => {
                 Waiting Payments for Guides: {formatMoney(waitingGuidePaymentsTotal)}
               </div>
               <button
-                onClick={() => {
-                  const name = prompt('Enter Guide Name:');
-                  if (!name) return;
-                  const amt = parseFloat(prompt('Enter Total Amount ($):', '100') || '0');
-                  const tourRef = prompt('Enter Tour Booking Reference:', 'HTT-BKG-001') || '';
-                  setGuidePaymentsList([
-                    ...guidePaymentsList,
-                    {
-                      id: `GP-${Date.now().toString().slice(-4)}`,
-                      guideName: name,
-                      tourRef,
-                      daysCount: 1,
-                      ratePerDay: amt,
-                      totalAmount: amt,
-                      status: 'Waiting Payment',
-                      dueDate: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0]
-                    }
-                  ]);
-                  showToast('Added guide payment record.');
-                }}
+                onClick={() => openPayableModal('guide')}
                 className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-xs"
               >
                 <Plus className="w-3.5 h-3.5" /> Add Guide Payable
@@ -1412,26 +1496,7 @@ export const TourismView: React.FC = () => {
                 Waiting Payments for Hotel: {formatMoney(waitingHotelPaymentsTotal)}
               </div>
               <button
-                onClick={() => {
-                  const hotel = prompt('Enter Hotel Name:');
-                  if (!hotel) return;
-                  const amt = parseFloat(prompt('Enter Amount ($):', '200') || '0');
-                  const tourRef = prompt('Enter Tour Booking Reference:', 'HTT-BKG-001') || '';
-                  setHotelPaymentsList([
-                    ...hotelPaymentsList,
-                    {
-                      id: `HP-${Date.now().toString().slice(-4)}`,
-                      hotelName: hotel,
-                      tourRef,
-                      roomType: 'Standard Room',
-                      nights: 1,
-                      totalAmount: amt,
-                      status: 'Waiting Payment',
-                      dueDate: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0]
-                    }
-                  ]);
-                  showToast('Added hotel payment payable.');
-                }}
+                onClick={() => openPayableModal('hotel')}
                 className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-xs"
               >
                 <Plus className="w-3.5 h-3.5" /> Add Hotel Payable
@@ -1526,26 +1591,7 @@ export const TourismView: React.FC = () => {
                 Total Food Expenses: {formatMoney(totalFoodExpensesSum)}
               </div>
               <button
-                onClick={() => {
-                  const rest = prompt('Enter Restaurant / Caterer Name:');
-                  if (!rest) return;
-                  const amt = parseFloat(prompt('Enter Amount ($):', '50') || '0');
-                  const tourRef = prompt('Enter Tour Reference:', 'HTT-BKG-001') || '';
-                  setFoodPaymentsList([
-                    ...foodPaymentsList,
-                    {
-                      id: `FP-${Date.now().toString().slice(-4)}`,
-                      restaurantName: rest,
-                      tourRef,
-                      mealType: 'Meal Service',
-                      paxCount: 2,
-                      totalAmount: amt,
-                      status: 'Pending',
-                      date: new Date().toISOString().split('T')[0]
-                    }
-                  ]);
-                  showToast('Added food payment expense.');
-                }}
+                onClick={() => openPayableModal('food')}
                 className="px-3.5 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-xs"
               >
                 <Plus className="w-3.5 h-3.5" /> Log Meal Expense
@@ -1681,12 +1727,11 @@ export const TourismView: React.FC = () => {
                         <Edit2 className="w-4 h-4" />
                       </button>
                       <button
-                        onClick={() => {
-                          if (confirm(`Delete package "${pkg.title}"?`)) {
-                            deleteTourPackage(pkg.id);
-                            showToast('Tour package deleted.');
-                          }
-                        }}
+                        onClick={() => setPendingDelete({
+                          type: 'package',
+                          id: pkg.id,
+                          label: `package "${pkg.title}"`
+                        })}
                         className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
                         title="Delete Package"
                       >
@@ -1776,12 +1821,11 @@ export const TourismView: React.FC = () => {
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
                       <button
-                        onClick={() => {
-                          if (confirm(`Delete vehicle ${v.plateNumber}?`)) {
-                            deleteTourVehicle(v.id);
-                            showToast('Vehicle deleted from fleet.');
-                          }
-                        }}
+                        onClick={() => setPendingDelete({
+                          type: 'vehicle',
+                          id: v.id,
+                          label: `vehicle ${v.plateNumber}`
+                        })}
                         className="p-1 text-slate-400 hover:text-red-600 rounded"
                         title="Delete Vehicle"
                       >
@@ -1852,12 +1896,11 @@ export const TourismView: React.FC = () => {
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
                       <button
-                        onClick={() => {
-                          if (confirm(`Delete guide "${g.name}"?`)) {
-                            deleteTourGuide(g.id);
-                            showToast('Guide removed from roster.');
-                          }
-                        }}
+                        onClick={() => setPendingDelete({
+                          type: 'guide',
+                          id: g.id,
+                          label: `guide "${g.name}"`
+                        })}
                         className="p-1 text-slate-400 hover:text-red-600 rounded"
                         title="Delete Guide"
                       >
@@ -2786,6 +2829,114 @@ export const TourismView: React.FC = () => {
                 </button>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: CONFIRM DELETE */}
+      {pendingDelete && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full border border-slate-200 p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+              <h3 className="text-base font-bold text-slate-900">Confirm Deletion</h3>
+              <button onClick={() => setPendingDelete(null)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Are you sure you want to permanently delete <strong>{pendingDelete.label}</strong>?
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                onClick={() => setPendingDelete(null)}
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirmDelete}
+                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: ADD PAYABLE / EXPENSE */}
+      {payableModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full border border-slate-200 p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+              <h3 className="text-base font-bold text-slate-900">
+                {payableModal === 'guide'
+                  ? 'Add Guide Payable'
+                  : payableModal === 'hotel'
+                  ? 'Add Hotel Payable'
+                  : 'Log Restaurant / Meal Expense'}
+              </h3>
+              <button onClick={() => setPayableModal(null)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handlePayableSubmit} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {payableModal === 'guide'
+                    ? 'Guide Name *'
+                    : payableModal === 'hotel'
+                    ? 'Hotel Partner Name *'
+                    : 'Restaurant / Caterer Name *'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={payableForm.name}
+                  onChange={(e) => setPayableForm({ ...payableForm, name: e.target.value })}
+                  placeholder={payableModal === 'hotel' ? 'e.g. Cinnamon Grand' : payableModal === 'food' ? 'e.g. Spice Garden' : 'e.g. Kamal Perera'}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Amount (USD) *</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    required
+                    value={payableForm.amount}
+                    onChange={(e) => setPayableForm({ ...payableForm, amount: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Tour Reference</label>
+                  <input
+                    type="text"
+                    value={payableForm.tourRef}
+                    onChange={(e) => setPayableForm({ ...payableForm, tourRef: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPayableModal(null)}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold"
+                >
+                  Save Record
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

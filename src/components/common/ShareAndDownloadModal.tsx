@@ -44,8 +44,14 @@ export const ShareAndDownloadModal: React.FC<ShareAndDownloadModalProps> = ({
   const adminStudioUrl = getAdminStudioUrl(getLiveOrigin());
   const sharedAdminStudioUrl = getAdminStudioUrl(SHARED_APP_URL);
 
-  const handleCopy = (text: string, label: string) => {
-    navigator.clipboard.writeText(text);
+  const handleCopy = async (text: string, label: string) => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      }
+    } catch {
+      // Clipboard blocked in restricted iframe
+    }
     setCopiedLink(label);
     setTimeout(() => setCopiedLink(null), 3000);
   };
@@ -57,7 +63,10 @@ export const ShareAndDownloadModal: React.FC<ShareAndDownloadModalProps> = ({
     const a = document.createElement('a');
     a.href = url;
     a.download = `mark95_accounting_backup_${new Date().toISOString().split('T')[0]}.json`;
+    document.body.appendChild(a);
     a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
   };
 
   return (
@@ -195,14 +204,16 @@ export const ShareAndDownloadModal: React.FC<ShareAndDownloadModalProps> = ({
                 <span>Install Web App on this Device</span>
               </button>
 
-              <button
-                onClick={() => window.open(sharedUrl, '_blank')}
-                className="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border border-white/20"
-                title="Launch in standalone window"
+              <a
+                href={sharedUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors border border-white/20"
+                title="Open in new tab"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 <span>Open in App Window</span>
-              </button>
+              </a>
             </div>
           </div>
 

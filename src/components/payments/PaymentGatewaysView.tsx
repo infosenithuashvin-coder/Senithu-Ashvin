@@ -36,12 +36,19 @@ export const PaymentGatewaysView: React.FC = () => {
   const [selectedGatewayForTest, setSelectedGatewayForTest] = useState<'stripe' | 'paypal' | 'square' | 'bank_transfer'>('stripe');
   const [isSimulating, setIsSimulating] = useState(false);
   const [simulationSuccessMsg, setSimulationSuccessMsg] = useState<string | null>(null);
+  const [simulationErrorMsg, setSimulationErrorMsg] = useState<string | null>(null);
 
   const unpaidInvoices = invoices.filter(i => i.status !== 'paid' && i.status !== 'void');
 
-  const handleCopyLink = (invoiceNumber: string) => {
+  const handleCopyLink = async (invoiceNumber: string) => {
     const fakeUrl = `https://mark95pro.app/pay/${invoiceNumber}?token=tok_${Math.random().toString(36).substring(2, 10)}`;
-    navigator.clipboard.writeText(fakeUrl);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(fakeUrl);
+      }
+    } catch {
+      // Clipboard blocked in restricted iframe
+    }
     setCopiedLink(invoiceNumber);
     setTimeout(() => setCopiedLink(null), 3000);
   };
@@ -55,6 +62,7 @@ export const PaymentGatewaysView: React.FC = () => {
 
     setIsSimulating(true);
     setSimulationSuccessMsg(null);
+    setSimulationErrorMsg(null);
 
     setTimeout(() => {
       const amountDue = inv.total - (inv.amountPaid || 0);
@@ -63,7 +71,7 @@ export const PaymentGatewaysView: React.FC = () => {
         setSimulationSuccessMsg(`Successfully processed online payment of ${formatMoney(amountDue, inv.currency)} for ${inv.invoiceNumber} via ${selectedGatewayForTest.toUpperCase()}!`);
         setSelectedInvoiceForTest('');
       } catch (err: any) {
-        alert(err.message || 'Payment simulation failed');
+        setSimulationErrorMsg(err?.message || 'Payment simulation failed');
       } finally {
         setIsSimulating(false);
       }
@@ -262,6 +270,13 @@ export const PaymentGatewaysView: React.FC = () => {
                 <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs leading-relaxed flex items-start gap-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                   <span>{simulationSuccessMsg}</span>
+                </div>
+              )}
+
+              {simulationErrorMsg && (
+                <div className="p-3 bg-red-50 border border-red-200 text-red-800 rounded-lg text-xs leading-relaxed flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                  <span>{simulationErrorMsg}</span>
                 </div>
               )}
             </form>

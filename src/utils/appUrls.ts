@@ -33,28 +33,3 @@ export function isAdminStudioDeepLink(): boolean {
     return false;
   }
 }
-
-export function getItinerarySuiteUrl(baseUrl?: string): string {
-  const origin = (baseUrl || getLiveOrigin()).replace(/\/$/, '');
-  return `${origin}/?section=itinerary-suite`;
-}
-
-export function isItinerarySuiteDeepLink(): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    const pathname = window.location.pathname.toLowerCase();
-    const params = new URLSearchParams(window.location.search);
-    const section = (params.get('section') || params.get('suite') || '').toLowerCase();
-    const hash = window.location.hash.toLowerCase();
-    return (
-      pathname === '/itinerary-suite' ||
-      pathname.startsWith('/itinerary-suite/') ||
-      section === 'itinerary-suite' ||
-      section === 'itinerary' ||
-      hash === '#itinerary-suite'
-    );
-  } catch {
-    return false;
-  }
-}
-

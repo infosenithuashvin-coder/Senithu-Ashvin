@@ -40,7 +40,6 @@ interface SidebarProps {
   onSelectTab: (tab: NavTab) => void;
   onOpenAiDrawer: () => void;
   onOpenInstallModal?: () => void;
-  onOpenItinerarySuite?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -48,7 +47,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectTab,
   onOpenAiDrawer,
   onOpenInstallModal,
-  onOpenItinerarySuite,
 }) => {
   const { summary, invoices, gatewayTransactions, expenses, categoryBudgets, tourBookings } = useAccounting();
   const { settings: animSettings, animationsEnabled } = useAppAnimation();
@@ -202,19 +200,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </motion.button>
             );
           })}
-          {onOpenItinerarySuite && (
-            <button
-              type="button"
-              onClick={onOpenItinerarySuite}
-              className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-semibold text-emerald-300 hover:bg-slate-800 hover:text-emerald-200 transition-colors cursor-pointer border border-emerald-500/30 mt-2"
-            >
-              <div className="flex items-center gap-3">
-                <Compass className="w-4 h-4 text-emerald-400" />
-                <span>Itinerary Suite</span>
-              </div>
-              <span className="text-[10px] uppercase tracking-wider text-emerald-400">Suite</span>
-            </button>
-          )}
         </nav>
       </div>
 

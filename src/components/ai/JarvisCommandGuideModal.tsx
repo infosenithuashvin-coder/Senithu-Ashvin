@@ -234,8 +234,14 @@ export const JarvisCommandGuideModal: React.FC<JarvisCommandGuideModalProps> = (
     return matchesCategory && matchesSearch;
   });
 
-  const handleCopy = (text: string, idx: number) => {
-    navigator.clipboard.writeText(text);
+  const handleCopy = async (text: string, idx: number) => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      }
+    } catch {
+      // Clipboard blocked in restricted iframe
+    }
     setCopiedIndex(idx);
     setTimeout(() => setCopiedIndex(null), 1500);
   };

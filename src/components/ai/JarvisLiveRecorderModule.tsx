@@ -229,8 +229,13 @@ export const JarvisLiveRecorderModule: React.FC<JarvisLiveRecorderModuleProps> =
         }
       }
 
-      const options = mimeType ? { mimeType } : undefined;
-      const mediaRecorder = new MediaRecorder(stream, options);
+      let mediaRecorder: MediaRecorder;
+      try {
+        const options = mimeType ? { mimeType } : undefined;
+        mediaRecorder = options ? new MediaRecorder(stream, options) : new MediaRecorder(stream);
+      } catch {
+        mediaRecorder = new MediaRecorder(stream);
+      }
       mediaRecorderRef.current = mediaRecorder;
 
       mediaRecorder.ondataavailable = (event) => {
@@ -282,7 +287,15 @@ export const JarvisLiveRecorderModule: React.FC<JarvisLiveRecorderModuleProps> =
           };
 
           rec.onerror = (e: any) => {
-            console.warn('Live transcription error:', e.error);
+            const errCode = e?.error || 'unknown';
+            if (errCode === 'not-allowed' || errCode === 'service-not-allowed' || errCode === 'audio-capture') {
+              try {
+                rec.stop();
+              } catch {
+                // ignore
+              }
+              speechRecognitionRef.current = null;
+            }
           };
 
           rec.start();
@@ -331,6 +344,9 @@ export const JarvisLiveRecorderModule: React.FC<JarvisLiveRecorderModuleProps> =
   // Cancel Recording
   const handleCancelRecording = () => {
     stopRecordingCleanup();
+    if (currentAudioUrl) {
+      URL.revokeObjectURL(currentAudioUrl);
+    }
     setRecordingState('idle');
     setCurrentAudioUrl(null);
     setCurrentAudioBlob(null);

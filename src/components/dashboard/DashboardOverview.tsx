@@ -120,6 +120,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
   };
 
   return (
@@ -452,7 +453,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 const a = document.createElement('a');
                 a.href = url;
                 a.download = `hansana_accounting_db_backup_${new Date().toISOString().split('T')[0]}.json`;
+                document.body.appendChild(a);
                 a.click();
+                document.body.removeChild(a);
+                setTimeout(() => URL.revokeObjectURL(url), 1500);
               }}
               className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all"
             >

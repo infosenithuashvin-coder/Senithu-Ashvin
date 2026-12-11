@@ -31,8 +31,7 @@ import { PWAInstallModal } from './components/common/PWAInstallModal';
 import { AdministratorStudioView } from './components/admin/AdministratorStudioView';
 import { AppBootAnimation } from './components/common/AppBootAnimation';
 import { AnimationProvider, useAppAnimation } from './context/AnimationContext';
-import { isAdminStudioDeepLink, isItinerarySuiteDeepLink } from './utils/appUrls';
-import { ItinerarySuiteApp } from './suite/ItinerarySuiteApp';
+import { isAdminStudioDeepLink } from './utils/appUrls';
 import { AnimatePresence, motion } from 'motion/react';
 import { Cpu } from 'lucide-react';
 import { usePWAInstall } from './hooks/usePWAInstall';
@@ -41,32 +40,9 @@ function AccountingAppContent() {
   const { isAuthenticated, syncWithBackend, isSyncing, lastSyncedAt } = useAccounting();
   const { settings: animSettings, transitionDuration, animationsEnabled } = useAppAnimation();
 
-  const [isSuiteMode, setIsSuiteMode] = useState<boolean>(() => isItinerarySuiteDeepLink());
   const [activeTab, setActiveTab] = useState<NavTab>(() =>
     isAdminStudioDeepLink() ? 'admin' : 'dashboard'
   );
-
-  const openItinerarySuite = () => {
-    setIsSuiteMode(true);
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.set('section', 'itinerary-suite');
-      window.history.replaceState({}, '', url.toString());
-    } catch {}
-  };
-
-  const exitItinerarySuite = () => {
-    setIsSuiteMode(false);
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.delete('section');
-      url.searchParams.delete('suite');
-      if (url.pathname.toLowerCase().startsWith('/itinerary-suite')) {
-        url.pathname = '/';
-      }
-      window.history.replaceState({}, '', url.toString());
-    } catch {}
-  };
   const [isCreateInvoiceOpen, setIsCreateInvoiceOpen] = useState(false);
   const [isCreateExpenseOpen, setIsCreateExpenseOpen] = useState(false);
   const [isCreateContactOpen, setIsCreateContactOpen] = useState(false);
@@ -92,15 +68,11 @@ function AccountingAppContent() {
     }
   }, [isInstallIntent, isIframe, isStandalone]);
 
-  if (isSuiteMode) {
-    return <ItinerarySuiteApp onExitToErp={exitItinerarySuite} />;
-  }
-
   if (!isAuthenticated) {
     return (
       <>
         <AppBootAnimation />
-        <LoginPortal onOpenItinerarySuite={openItinerarySuite} />
+        <LoginPortal />
       </>
     );
   }
@@ -139,7 +111,6 @@ function AccountingAppContent() {
           onSelectTab={setActiveTab}
           onOpenAiDrawer={() => setIsAiDrawerOpen(true)}
           onOpenInstallModal={() => setIsInstallModalOpen(true)}
-          onOpenItinerarySuite={openItinerarySuite}
         />
 
         {/* Content View Area with iOS Pull-to-Refresh Gesture & Motion View Transitions */}

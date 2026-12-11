@@ -157,7 +157,10 @@ export const FinancialReportsView: React.FC = () => {
     const a = document.createElement('a');
     a.href = url;
     a.download = `hansana_financial_full_backup_${new Date().toISOString().split('T')[0]}.json`;
+    document.body.appendChild(a);
     a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
     setIsExportModalOpen(false);
   };
 
